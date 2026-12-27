@@ -1,0 +1,158 @@
+<!doctype html><html lang="vi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-title" content="Địa bàn">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src https://server.arcgisonline.com https://wayback.maptiles.arcgis.com data:">
+<title>Bản đồ ấp Vĩnh Bình</title>
+<style>
+*{box-sizing:border-box}body{margin:0;font:14px system-ui,sans-serif;display:flex;height:100vh;overflow:hidden}
+#side{width:320px;display:flex;flex-direction:column;border-right:1px solid #ccc;padding:10px;gap:8px}
+#list{overflow:auto;flex:1}.it{padding:8px;border-bottom:1px solid #eee;cursor:pointer}.it:hover{background:#eef4ff}
+#map{flex:1;position:relative;overflow:hidden;background:#ddd;cursor:grab;touch-action:none}
+.tile{position:absolute;width:256px;height:256px;overflow:hidden}.tile img{position:absolute;max-width:none;user-select:none;-webkit-user-drag:none}
+.pin{position:absolute;width:22px;height:22px;margin:-26px 0 0 -11px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#d93025;border:2px solid #fff;cursor:pointer}
+.ctl select{font:inherit;padding:7px;border:1px solid #bbb;border-radius:6px;background:#fff}.ctl{position:absolute;left:10px;justify-content:flex-end;flex-wrap:wrap;right:10px;top:10px;display:flex;gap:4px;z-index:5}
+button,input,textarea{font:inherit;padding:7px;border:1px solid #bbb;border-radius:6px}button{cursor:pointer;background:#fff}
+dialog{border:1px solid #999;border-radius:10px;width:340px}dialog input,dialog textarea{width:100%;margin:4px 0}
+.cr{position:absolute;right:4px;bottom:2px;font-size:11px;background:#fffc;padding:0 4px}
+#lock[hidden]{display:none}#lock{position:fixed;inset:0;background:#1f3a5f;display:flex;align-items:center;justify-content:center;z-index:10}
+#lock form{background:#fff;padding:24px;border-radius:12px;width:320px;display:flex;flex-direction:column;gap:8px}
+body{height:100dvh;position:fixed;inset:0;width:100%}
+input,textarea,select,.ctl select{font-size:16px}button,select,input{min-height:44px;touch-action:manipulation}
+#map{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.ctl{top:calc(10px + env(safe-area-inset-top))}
+.pin::after{content:"";position:absolute;inset:-12px}
+.act{position:absolute;left:8px;right:8px;bottom:24px;display:flex;justify-content:center;gap:8px;z-index:5}
+.act button{box-shadow:0 2px 6px #0005}.act .main{background:#1a56b0;border-color:#1a56b0;color:#fff;font-weight:600}
+#cross{position:absolute;left:50%;top:50%;width:22px;height:22px;margin:-26px 0 0 -11px;border-radius:50% 50% 50% 0;transform:rotate(-45deg);background:#1a56b0;border:2px solid #fff;pointer-events:none;z-index:4}
+#hint{position:absolute;left:50%;top:calc(50% + 14px);transform:translateX(-50%);background:#fffe;padding:4px 8px;border-radius:6px;white-space:nowrap;z-index:4;pointer-events:none}
+.me{position:absolute;width:16px;height:16px;margin:-8px 0 0 -8px;border-radius:50%;background:#1a73e8;border:3px solid #fff;pointer-events:none}
+[hidden]{display:none!important}
+dialog{width:min(380px,94vw);max-height:88dvh;overflow:auto}
+#more{display:none}
+@media(max-width:700px){
+body{flex-direction:column}#map{order:1;min-height:0}
+#side{order:2;width:100%;border-right:0;border-top:1px solid #ccc;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
+#more{display:block}
+#side:not(.open) :is(#list,#go,#sethome,#exp,#imp){display:none}
+#side.open{height:65dvh}
+.ctl{gap:4px}.ctl button,.ctl select{padding:6px 10px}
+}
+</style></head><body>
+<div id="lock" hidden><form id="lf"><b id="lt"></b><input id="pw" type="password" placeholder="Mật khẩu" required><button>Mở và bỏ mật khẩu</button><small>Chỉ cần nhập lần này.</small></form></div>
+<div id="side">
+<button id="more">Danh sách và sao lưu</button>
+<input id="q" placeholder="Tìm chủ hộ, người trong nhà, CCCD, SĐT">
+<small id="count"></small><div id="list"></div>
+<input id="go" placeholder="Đến tọa độ: 10.77, 106.70 rồi Enter">
+<button id="sethome">Đặt chỗ đang xem làm ấp Vĩnh Bình</button><button id="exp">Xuất sao lưu</button><button id="imp">Nạp sao lưu</button><input id="file" type="file" accept=".json,application/json" hidden>
+</div>
+<div id="map"><div id="layer"></div><div class="ctl"><button id="zi">＋</button><button id="zo">－</button><button id="home">Về ấp</button><select id="img" title="Bị mây che thì chọn bản ảnh khác"><option value="">Ảnh mới nhất</option><option value="37965">Ảnh bản 2024</option><option value="57965">Ảnh bản 2023</option><option value="26083">Ảnh bản 2022</option><option value="5359">Ảnh bản 2021</option><option value="8495">Ảnh bản 2020</option><option value="17677">Ảnh bản 2019</option><option value="27946">Ảnh bản 2017</option></select><button id="sw">Đường phố / Vệ tinh</button></div><div id="cross" hidden></div><div id="hint" hidden>Kéo bản đồ để đặt ghim</div>
+<div class="act" id="a1"><button id="gps">Vị trí của tôi</button><button id="add" class="main">Ghim hộ mới</button></div>
+<div class="act" id="a2" hidden><button id="no">Hủy</button><button id="yes" class="main">Ghim tại đây</button></div><div id="err" hidden style="position:absolute;top:45%;left:16px;right:16px;background:#fff;padding:10px;border-radius:8px;text-align:center;z-index:3;pointer-events:none">Không tải được ảnh bản đồ. Kiểm tra mạng, hoặc mở trang này bằng Safari.</div><div class="cr">Ảnh nền © Esri và đối tác</div></div>
+<dialog id="dlg"><form id="f" method="dialog">
+<input name="ten" placeholder="Họ và tên chủ hộ" required>
+<input name="tuoi" type="number" inputmode="numeric" min="0" max="130" placeholder="Tuổi">
+<input name="cccd" inputmode="numeric" placeholder="Số căn cước (12 số)" pattern="[0-9]{12}" maxlength="12">
+<input name="sdt" type="tel" placeholder="Số điện thoại" pattern="[0-9+ ]{8,15}">
+<input name="diachi" placeholder="Địa chỉ">
+<textarea name="thanhvien" rows="6" placeholder="Người trong nhà (mỗi người một dòng)&#10;VD: Nguyễn Văn A, 2005, sinh viên"></textarea>
+<textarea name="ghichu" placeholder="Ghi chú"></textarea>
+<button type="button" id="move">Đổi vị trí ghim</button><br><br><button value="ok">Lưu</button> <button type="button" id="cancel">Hủy</button> <button type="button" id="del">Xóa</button>
+</form></dialog>
+<script>
+const $=s=>document.querySelector(s),KEY='bando_v1',enc=new TextEncoder;
+const HOME=[10.65333,107.26278],HZ=17,ZMAX=20,NATIVE=19,tiles=new Map;let loaded=false;
+let data=[],me,moving,z=HZ,cx,cy,sat=true,cur;
+const b64=u=>{let s='';new Uint8Array(u).forEach(c=>s+=String.fromCharCode(c));return btoa(s)},ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+async function derive(p,s){const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);
+ return crypto.subtle.deriveKey({name:'PBKDF2',salt:s,iterations:600000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
+const seal=async()=>JSON.stringify(data);
+async function open_(txt,p){const o=JSON.parse(txt),s=ub(o.s),k=await derive(p,s);
+ const d=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.i)},k,ub(o.d));return{s,k,d:JSON.parse(new TextDecoder().decode(d))}}
+async function save(){try{localStorage.setItem(KEY,await seal())}catch(e){alert('Không lưu được. Hãy xuất sao lưu ngay.')}}
+const stored=()=>localStorage.getItem(KEY);
+const px=(lat,lon,z)=>{const n=256*2**z,s=Math.sin(lat*Math.PI/180);return[(lon+180)/360*n,(.5-Math.log((1+s)/(1-s))/(4*Math.PI))*n]};
+const ll=(x,y,z)=>{const n=256*2**z;return[Math.atan(Math.sinh(Math.PI*(1-2*y/n)))*180/Math.PI,x/n*360-180]};
+let home=HOME;try{const h=JSON.parse(localStorage.getItem('bando_nha'));if(h&&h.every(Number.isFinite))home=h}catch(e){}
+[cx,cy]=px(...home,z);
+// Tìm được cả khi gõ không dấu
+const norm=t=>String(t||'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase().trim();
+const match=()=>{const q=norm($('#q').value);return data.filter(r=>norm([r.ten,r.cccd,r.sdt,r.diachi,r.thanhvien,r.ghichu].join('\n')).includes(q))};
+const members=r=>(r.thanhvien||'').split('\n').map(t=>t.trim()).filter(Boolean);
+function tile(svc,z,i,j){const n=2**z,ix=(i%n+n)%n,box=document.createElement('div'),m=new Image;box.className='tile';m.alt='';
+ // Nơi Esri chưa có ảnh chi tiết thì phóng to ảnh ở mức thấp hơn
+ const load=d=>{const f=2**d;m.style.width=m.style.height=256*f+'px';m.style.left=-(ix%f)*256+'px';m.style.top=-(j%f)*256+'px';
+  m.onload=()=>{loaded=true;$('#err').hidden=true};m.onerror=()=>{if(d<3&&z-d>0)load(d+1);else if(!loaded)$('#err').hidden=false};
+  const old=svc.startsWith('wb:'),base=old?`https://wayback.maptiles.arcgis.com/arcgis/rest/services/World_Imagery/WMTS/1.0.0/default028mm/MapServer/tile/${svc.slice(3)}`:`https://server.arcgisonline.com/ArcGIS/rest/services/${svc}/MapServer/tile`;
+  m.src=`${base}/${z-d}/${Math.floor(j/f)}/${Math.floor(ix/f)}?blankTile=false`};
+ load(Math.max(0,z-NATIVE));box.append(m);return box}
+function drawMap(){const L=$('#layer'),w=$('#map').clientWidth,h=$('#map').clientHeight,x0=cx-w/2,y0=cy-h/2,n=2**z,keep=new Set;
+ const svc=!sat?'World_Street_Map':$('#img').value?'wb:'+$('#img').value:'World_Imagery';
+ for(let i=Math.floor(x0/256);i*256<x0+w;i++)for(let j=Math.floor(y0/256);j*256<y0+h;j++){if(j<0||j>=n)continue;const k=[svc,z,i,j].join('/');keep.add(k);
+  let t=tiles.get(k);if(!t){t=tile(svc,z,i,j);tiles.set(k,t);L.append(t)}t.style.left=Math.round(i*256-x0)+'px';t.style.top=Math.round(j*256-y0)+'px'}
+ for(const[k,t]of tiles)if(!keep.has(k)){t.remove();tiles.delete(k)}
+ L.querySelectorAll('.pin,.me').forEach(p=>p.remove());
+ if(me){const[x,y]=px(...me,z),d=document.createElement('div');d.className='me';d.style.left=x-x0+'px';d.style.top=y-y0+'px';L.append(d)}
+ const found=match();
+ for(const r of found){const[x,y]=px(r.lat,r.lon,z),p=document.createElement('div');p.className='pin';p.title=r.ten;p.style.left=x-x0+'px';p.style.top=y-y0+'px';p.dataset.id=r.id;L.append(p)}}
+function draw(){drawMap();const found=match();
+ $('#count').textContent=found.length+' hồ sơ';$('#list').innerHTML='';
+ for(const r of found){const d=document.createElement('div');d.className='it';d.textContent=[r.ten,r.tuoi&&r.tuoi+' tuổi',r.sdt,r.diachi,members(r).length&&members(r).length+' người trong nhà'].filter(Boolean).join(' · ');
+  const q=norm($('#q').value);
+  if(q)for(const t of members(r).filter(t=>norm(t).includes(q))){const m=document.createElement('div');m.textContent='Trong nhà: '+t;m.style.color='#1a56b0';d.append(m)}
+  d.onclick=()=>{$('#side').classList.remove('open');[cx,cy]=px(r.lat,r.lon,z=18);draw();edit(r)};$('#list').append(d)}}
+function edit(r){cur=r;const f=$('#f');f.reset();for(const k of['ten','tuoi','cccd','sdt','diachi','thanhvien','ghichu'])f[k].value=r[k]||'';$('#del').hidden=$('#move').hidden=!r.id;$('#dlg').showModal()}
+$('#f').onsubmit=async()=>{Object.assign(cur,Object.fromEntries(new FormData($('#f'))));if(!cur.id){cur.id=crypto.randomUUID();data.push(cur)}await save();draw()};
+$('#cancel').onclick=()=>$('#dlg').close();
+$('#del').onclick=async()=>{if(confirm('Xóa hồ sơ này?')){data=data.filter(r=>r!==cur);await save();$('#dlg').close();draw()}};
+let drag,pinch;const M=$('#map'),pts=new Map,L=$('#layer');
+const two=()=>{const[a,b]=[...pts.values()],r=M.getBoundingClientRect();return{d:Math.hypot(a.x-b.x,a.y-b.y)||1,x:(a.x+b.x)/2-r.left,y:(a.y+b.y)/2-r.top}};
+M.onpointerdown=e=>{if(e.target.closest('.ctl,.act'))return;M.setPointerCapture(e.pointerId);pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pts.size===2){drag=null;pinch={...two(),s:1};L.style.transformOrigin=pinch.x+'px '+pinch.y+'px'}
+ else if(pts.size===1)drag={x:e.clientX,y:e.clientY,cx,cy,t:e.target,at:e.timeStamp,moved:false}};
+M.onpointermove=e=>{if(!pts.has(e.pointerId))return;pts.set(e.pointerId,{x:e.clientX,y:e.clientY});
+ if(pinch&&pts.size>1){pinch.s=two().d/pinch.d;L.style.transform=`scale(${pinch.s})`;return}
+ if(!drag)return;const dx=e.clientX-drag.x,dy=e.clientY-drag.y;if(Math.hypot(dx,dy)>8)drag.moved=true;if(drag.moved){cx=drag.cx-dx;cy=drag.cy-dy;drawMap()}};
+function end(e){if(!pts.delete(e.pointerId))return;
+ if(pinch){if(pts.size<2){const p=pinch;pinch=null;L.style.transform='';zoom(Math.round(Math.log2(p.s)),p.x-M.clientWidth/2,p.y-M.clientHeight/2)}return}
+ const d=drag;drag=null;if(!d||d.moved||e.type==='pointercancel')return;
+ if(d.t.dataset.id)return edit(data.find(r=>r.id===d.t.dataset.id));
+ // Giữ ngón tay nửa giây để ghim nhanh
+ if(!pinning()&&e.timeStamp-d.at>500){const b=M.getBoundingClientRect(),[lat,lon]=ll(cx+e.clientX-b.left-b.width/2,cy+e.clientY-b.top-b.height/2,z);edit({lat,lon})}}
+M.onpointerup=M.onpointercancel=end;M.oncontextmenu=e=>e.preventDefault();
+const pinning=()=>!$('#cross').hidden;
+function pinMode(on){$('#cross').hidden=$('#hint').hidden=$('#a2').hidden=!on;$('#a1').hidden=on;if(!on)moving=null}
+$('#add').onclick=()=>{pinMode(true);if(z<17)zoom(17-z)};
+$('#no').onclick=()=>pinMode(false);
+$('#yes').onclick=async()=>{const[lat,lon]=ll(cx,cy,z),r=moving;pinMode(false);if(!r)return edit({lat,lon});Object.assign(r,{lat,lon});await save();draw()};
+$('#move').onclick=()=>{const r=cur;$('#dlg').close();$('#side').classList.remove('open');[cx,cy]=px(r.lat,r.lon,z=18);draw();pinMode(true);moving=r};
+$('#gps').onclick=()=>{if(!navigator.geolocation)return alert('Máy không hỗ trợ định vị.');
+ navigator.geolocation.getCurrentPosition(p=>{me=[p.coords.latitude,p.coords.longitude];[cx,cy]=px(...me,z=18);drawMap()},
+ ()=>alert('Không lấy được vị trí. Hãy bật Dịch vụ định vị và cho phép trang này.'),{enableHighAccuracy:true,timeout:15000})};
+$('#more').onclick=()=>{$('#side').classList.toggle('open');drawMap()};
+function zoom(s,dx=0,dy=0){const t=Math.max(14,Math.min(ZMAX,z+s)),f=2**(t-z);cx=(cx+dx)*f-dx;cy=(cy+dy)*f-dy;z=t;drawMap()}
+$('#zi').onclick=()=>zoom(1);$('#zo').onclick=()=>zoom(-1);
+let lastWheel=0;M.onwheel=e=>{e.preventDefault();if(!e.deltaY||e.timeStamp-lastWheel<200)return;lastWheel=e.timeStamp;
+ const b=M.getBoundingClientRect();zoom(e.deltaY<0?1:-1,e.clientX-b.left-b.width/2,e.clientY-b.top-b.height/2)};
+$('#home').onclick=()=>{[cx,cy]=px(...home,z=HZ);drawMap()};
+$('#sethome').onclick=()=>{home=ll(cx,cy,z);try{localStorage.setItem('bando_nha',JSON.stringify(home));alert('Đã đặt. Lần sau mở app sẽ vào đúng chỗ này.')}catch(e){alert('Không lưu được.')}};
+try{$('#img').value=localStorage.getItem('bando_anh')||''}catch(e){}
+$('#img').onchange=()=>{sat=true;try{localStorage.setItem('bando_anh',$('#img').value)}catch(e){}drawMap()};
+$('#sw').onclick=()=>{sat=!sat;drawMap()};$('#q').oninput=draw;addEventListener('resize',drawMap);
+$('#go').onkeydown=e=>{if(e.key!=='Enter')return;const[a,b]=e.target.value.split(',').map(Number);if(Math.abs(a)<85&&Math.abs(b)<=180){[cx,cy]=px(a,b,z=18);draw()}else alert('Tọa độ không hợp lệ')};
+$('#exp').onclick=async()=>{const t=await seal(),n='sao-luu-ban-do.json',f=new File([t],n,{type:'application/json'});
+ if(matchMedia('(pointer:coarse)').matches&&navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]})}catch(e){if(e.name!=='AbortError')alert('Không chia sẻ được file.')}return}
+ const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=n;a.click()};
+$('#imp').onclick=()=>$('#file').click();
+$('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
+ try{const t=await f.text();let d=JSON.parse(t);
+  if(!Array.isArray(d)){const p=prompt('File sao lưu cũ: nhập mã hoặc mật khẩu');if(p===null)return;d=(await open_(t,p)).d}
+  if(!d.every(r=>r&&isFinite(r.lat)&&isFinite(r.lon)))throw 0;
+  if(confirm(`Thay ${data.length} hồ sơ hiện tại bằng ${d.length} hồ sơ trong file?`)){data=d;await save();draw()}}catch(x){alert('Sai mật khẩu hoặc file hỏng')}};
+// Mở thẳng; dữ liệu cũ còn mã hóa thì giải mã một lần
+let old=null;
+try{const t=stored();if(t){const d=JSON.parse(t);if(Array.isArray(d))data=d;else old=t}}catch(x){alert('Không đọc được dữ liệu đã lưu.')}
+if(old){$('#lock').hidden=false;$('#lt').textContent='Nhập mã hoặc mật khẩu hiện tại'}else draw();
+$('#lf').onsubmit=async e=>{e.preventDefault();
+ try{data=(await open_(old,$('#pw').value)).d}catch(x){return alert('Sai mã hoặc mật khẩu')}
+ await save();localStorage.removeItem('bando_pin');$('#lock').hidden=true;draw()};
+</script></body></html>
