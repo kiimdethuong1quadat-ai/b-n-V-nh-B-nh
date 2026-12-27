@@ -37,7 +37,7 @@ body{flex-direction:column}#map{order:1;min-height:0}
 .ctl{gap:4px}.ctl button,.ctl select{padding:6px 10px}
 }
 </style></head><body>
-<div id="lock" hidden><form id="lf"><b id="lt"></b><input id="pw" type="password" placeholder="Mật khẩu" required><input id="pw2" type="password" placeholder="Nhập lại mật khẩu" autocomplete="new-password"><button id="lb"></button><small id="ln"></small></form></div>
+<div id="lock" hidden><form id="lf"><b id="lt"></b><input id="un" placeholder="Tên tài khoản" autocomplete="username" autocapitalize="none" required><input id="pw" type="password" placeholder="Mật khẩu" required><input id="pw2" type="password" placeholder="Nhập lại mật khẩu" autocomplete="new-password"><button id="lb"></button><button type="button" id="mode"></button><button type="button" id="forgot">Quên mật khẩu</button><small id="ln"></small></form></div>
 <div id="side">
 <button id="more">Danh sách và sao lưu</button>
 <input id="q" placeholder="Tìm chủ hộ, người trong nhà, CCCD, SĐT">
@@ -59,7 +59,7 @@ body{flex-direction:column}#map{order:1;min-height:0}
 <button type="button" id="move">Đổi vị trí ghim</button><br><br><button value="ok">Lưu</button> <button type="button" id="cancel">Hủy</button> <button type="button" id="del">Xóa</button>
 </form></dialog>
 <script>
-const $=s=>document.querySelector(s),KEY='bando_v1',enc=new TextEncoder;
+const $=s=>document.querySelector(s),OLD='bando_v1',enc=new TextEncoder;let KEY=OLD;
 const HOME=[10.65333,107.26278],HZ=17,ZMAX=20,NATIVE=19,tiles=new Map;let loaded=false;
 let data=[],me,moving,z=HZ,cx,cy,sat=true,cur;
 const b64=u=>{let s='';new Uint8Array(u).forEach(c=>s+=String.fromCharCode(c));return btoa(s)},ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
@@ -147,24 +147,37 @@ $('#exp').onclick=async()=>{const t=await seal(),n='sao-luu-ban-do.json',f=new F
 $('#imp').onclick=()=>$('#file').click();
 $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)return;
  try{const t=await f.text();let d=JSON.parse(t);
-  if(!Array.isArray(d)){const p=prompt('File sao lưu cũ: nhập mã hoặc mật khẩu');if(p===null)return;d=(await open_(t,p)).d}
+  if(!Array.isArray(d)){const p=prompt('Nhập mật khẩu của người đã xuất file này');if(p===null)return;d=(await open_(t,p)).d}
   if(!d.every(r=>r&&isFinite(r.lat)&&isFinite(r.lon)))throw 0;
-  if(confirm(`Thay ${data.length} hồ sơ hiện tại bằng ${d.length} hồ sơ trong file?`)){data=d;await save();draw()}}catch(x){alert('Sai mật khẩu hoặc file hỏng')}};
-// Luôn hỏi mật khẩu; chưa có thì đặt mới và mã hóa dữ liệu đang lưu
-let locked=null,plain=[];
-try{const t=stored();if(t){const d=JSON.parse(t);if(Array.isArray(d))plain=d;else locked=t}}catch(x){locked='hỏng';alert('Không đọc được dữ liệu đã lưu.')}
-$('#lock').hidden=false;$('#pw2').hidden=!!locked;$('#pw2').required=!locked;
-$('#pw').autocomplete=locked?'current-password':'new-password';
-$('#lt').textContent=locked?'Nhập mật khẩu':'Đặt mật khẩu cho app';
-$('#lb').textContent=locked?'Mở khóa':'Đặt mật khẩu';
-$('#ln').textContent=locked?'':'Ít nhất 6 ký tự. Quên mật khẩu là mất hồ sơ, không lấy lại được.';
-$('#lf').onsubmit=async e=>{e.preventDefault();const p=$('#pw').value;
- if(!locked){if(p.length<6)return alert('Mật khẩu cần ít nhất 6 ký tự');if(p!==$('#pw2').value)return alert('Hai lần nhập không giống nhau')}
- $('#lb').disabled=true;
- try{if(locked){const o=await open_(locked,p);salt=o.s;key=o.k;data=o.d}
-  else{salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(p,salt);data=plain;await save()}
+  const m=new Map(data.map(r=>[r.id,r])),dup=d.filter(r=>m.has(r.id)).length;
+  if(confirm(`Gộp file: thêm ${d.length-dup} hồ sơ mới, ${dup} hồ sơ trùng lấy theo file. Tiếp tục?`)){d.forEach(r=>m.set(r.id,r));data=[...m.values()];await save();draw()}}catch(x){alert('Sai mật khẩu hoặc file hỏng')}};
+// Mỗi tài khoản có kho hồ sơ riêng, mã hóa bằng mật khẩu của tài khoản đó
+const names=()=>{try{return JSON.parse(localStorage.getItem('bando_tk'))||[]}catch(e){return[]}};
+let creating=!names().length;
+function form(){$('#lock').hidden=false;$('#pw2').hidden=!creating;$('#pw2').required=creating;$('#forgot').hidden=creating;
+ $('#pw').autocomplete=creating?'new-password':'current-password';
+ $('#lt').textContent=creating?'Tạo tài khoản':'Đăng nhập';$('#lb').textContent=creating?'Tạo tài khoản':'Đăng nhập';
+ $('#mode').textContent=creating?'Đã có tài khoản? Đăng nhập':'Tạo tài khoản mới';
+ $('#ln').textContent='Tài khoản và hồ sơ chỉ nằm trên máy này. Mật khẩu ít nhất 6 ký tự.'}
+form();
+$('#mode').onclick=()=>{creating=!creating;form()};
+$('#forgot').onclick=()=>{const u=norm($('#un').value);if(!names().includes(u))return alert('Nhập đúng tên tài khoản trước');
+ if(!confirm('Không lấy lại được mật khẩu. Xóa tài khoản "'+u+'" và TOÀN BỘ hồ sơ của nó để làm lại?'))return;
+ localStorage.removeItem(OLD+':'+u);localStorage.setItem('bando_tk',JSON.stringify(names().filter(n=>n!==u)));creating=true;form()};
+$('#lf').onsubmit=async e=>{e.preventDefault();const u=norm($('#un').value),p=$('#pw').value,has=names().includes(u);
+ if(!u)return alert('Nhập tên tài khoản');
+ if(creating){if(has)return alert('Tên này đã có, hãy đăng nhập');if(p.length<6)return alert('Mật khẩu cần ít nhất 6 ký tự');if(p!==$('#pw2').value)return alert('Hai lần nhập không giống nhau')}
+ else if(!has)return alert('Máy này chưa có tài khoản đó');
+ $('#lb').disabled=true;KEY=OLD+':'+u;
+ try{if(!creating){const o=await open_(stored(),p);salt=o.s;key=o.k;data=o.d}
+  else{let first=[],moved=false;const t=localStorage.getItem(OLD);
+   // Chuyển hồ sơ của bản trước sang, nếu đọc được
+   if(t)try{const d=JSON.parse(t);first=Array.isArray(d)?d:(await open_(t,p)).d;moved=true}catch(x){}
+   salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(p,salt);data=first;
+   localStorage.setItem(KEY,await seal());localStorage.setItem('bando_tk',JSON.stringify([...names(),u]));
+   if(moved)localStorage.removeItem(OLD)}
   localStorage.removeItem('bando_pin');$('#lf').reset();$('#lock').hidden=true;draw()}
- catch(x){alert(locked?'Sai mật khẩu':'Không đặt được mật khẩu')}
+ catch(x){alert(creating?'Không tạo được tài khoản':'Sai mật khẩu')}
  $('#lb').disabled=false};
 $('#lockbtn').onclick=()=>location.reload();
 // Rời app quá 2 phút thì khóa lại
