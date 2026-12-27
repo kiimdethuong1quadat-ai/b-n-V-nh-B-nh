@@ -32,18 +32,18 @@ dialog{width:min(380px,94vw);max-height:88dvh;overflow:auto}
 body{flex-direction:column}#map{order:1;min-height:0}
 #side{order:2;width:100%;border-right:0;border-top:1px solid #ccc;padding:8px 8px calc(8px + env(safe-area-inset-bottom))}
 #more{display:block}
-#side:not(.open) :is(#list,#go,#sethome,#exp,#imp){display:none}
+#side:not(.open) :is(#list,#go,#sethome,#exp,#imp,#lockbtn){display:none}
 #side.open{height:65dvh}
 .ctl{gap:4px}.ctl button,.ctl select{padding:6px 10px}
 }
 </style></head><body>
-<div id="lock" hidden><form id="lf"><b id="lt"></b><input id="pw" type="password" placeholder="Mật khẩu" required><button>Mở và bỏ mật khẩu</button><small>Chỉ cần nhập lần này.</small></form></div>
+<div id="lock" hidden><form id="lf"><b id="lt"></b><input id="pw" type="password" placeholder="Mật khẩu" required><input id="pw2" type="password" placeholder="Nhập lại mật khẩu" autocomplete="new-password"><button id="lb"></button><small id="ln"></small></form></div>
 <div id="side">
 <button id="more">Danh sách và sao lưu</button>
 <input id="q" placeholder="Tìm chủ hộ, người trong nhà, CCCD, SĐT">
 <small id="count"></small><div id="list"></div>
 <input id="go" placeholder="Đến tọa độ: 10.77, 106.70 rồi Enter">
-<button id="sethome">Đặt chỗ đang xem làm ấp Vĩnh Bình</button><button id="exp">Xuất sao lưu</button><button id="imp">Nạp sao lưu</button><input id="file" type="file" accept=".json,application/json" hidden>
+<button id="sethome">Đặt chỗ đang xem làm ấp Vĩnh Bình</button><button id="exp">Xuất sao lưu</button><button id="imp">Nạp sao lưu</button><input id="file" type="file" accept=".json,application/json" hidden><button id="lockbtn">Khóa app</button>
 </div>
 <div id="map"><div id="layer"></div><div class="ctl"><button id="zi">＋</button><button id="zo">－</button><button id="home">Về ấp</button><select id="img" title="Bị mây che thì chọn bản ảnh khác"><option value="">Ảnh mới nhất</option><option value="37965">Ảnh bản 2024</option><option value="57965">Ảnh bản 2023</option><option value="26083">Ảnh bản 2022</option><option value="5359">Ảnh bản 2021</option><option value="8495">Ảnh bản 2020</option><option value="17677">Ảnh bản 2019</option><option value="27946">Ảnh bản 2017</option></select><button id="sw">Đường phố / Vệ tinh</button></div><div id="cross" hidden></div><div id="hint" hidden>Kéo bản đồ để đặt ghim</div>
 <div class="act" id="a1"><button id="gps">Vị trí của tôi</button><button id="add" class="main">Ghim hộ mới</button></div>
@@ -65,7 +65,9 @@ let data=[],me,moving,z=HZ,cx,cy,sat=true,cur;
 const b64=u=>{let s='';new Uint8Array(u).forEach(c=>s+=String.fromCharCode(c));return btoa(s)},ub=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
 async function derive(p,s){const k=await crypto.subtle.importKey('raw',enc.encode(p),'PBKDF2',false,['deriveKey']);
  return crypto.subtle.deriveKey({name:'PBKDF2',salt:s,iterations:600000,hash:'SHA-256'},k,{name:'AES-GCM',length:256},false,['encrypt','decrypt'])}
-const seal=async()=>JSON.stringify(data);
+let salt,key;
+async function seal(){const i=crypto.getRandomValues(new Uint8Array(12)),d=await crypto.subtle.encrypt({name:'AES-GCM',iv:i},key,enc.encode(JSON.stringify(data)));
+ return JSON.stringify({s:b64(salt),i:b64(i),d:b64(d)})}
 async function open_(txt,p){const o=JSON.parse(txt),s=ub(o.s),k=await derive(p,s);
  const d=await crypto.subtle.decrypt({name:'AES-GCM',iv:ub(o.i)},k,ub(o.d));return{s,k,d:JSON.parse(new TextDecoder().decode(d))}}
 async function save(){try{localStorage.setItem(KEY,await seal())}catch(e){alert('Không lưu được. Hãy xuất sao lưu ngay.')}}
@@ -148,11 +150,23 @@ $('#file').onchange=async e=>{const f=e.target.files[0];e.target.value='';if(!f)
   if(!Array.isArray(d)){const p=prompt('File sao lưu cũ: nhập mã hoặc mật khẩu');if(p===null)return;d=(await open_(t,p)).d}
   if(!d.every(r=>r&&isFinite(r.lat)&&isFinite(r.lon)))throw 0;
   if(confirm(`Thay ${data.length} hồ sơ hiện tại bằng ${d.length} hồ sơ trong file?`)){data=d;await save();draw()}}catch(x){alert('Sai mật khẩu hoặc file hỏng')}};
-// Mở thẳng; dữ liệu cũ còn mã hóa thì giải mã một lần
-let old=null;
-try{const t=stored();if(t){const d=JSON.parse(t);if(Array.isArray(d))data=d;else old=t}}catch(x){alert('Không đọc được dữ liệu đã lưu.')}
-if(old){$('#lock').hidden=false;$('#lt').textContent='Nhập mã hoặc mật khẩu hiện tại'}else draw();
-$('#lf').onsubmit=async e=>{e.preventDefault();
- try{data=(await open_(old,$('#pw').value)).d}catch(x){return alert('Sai mã hoặc mật khẩu')}
- await save();localStorage.removeItem('bando_pin');$('#lock').hidden=true;draw()};
+// Luôn hỏi mật khẩu; chưa có thì đặt mới và mã hóa dữ liệu đang lưu
+let locked=null,plain=[];
+try{const t=stored();if(t){const d=JSON.parse(t);if(Array.isArray(d))plain=d;else locked=t}}catch(x){locked='hỏng';alert('Không đọc được dữ liệu đã lưu.')}
+$('#lock').hidden=false;$('#pw2').hidden=!!locked;$('#pw2').required=!locked;
+$('#pw').autocomplete=locked?'current-password':'new-password';
+$('#lt').textContent=locked?'Nhập mật khẩu':'Đặt mật khẩu cho app';
+$('#lb').textContent=locked?'Mở khóa':'Đặt mật khẩu';
+$('#ln').textContent=locked?'':'Ít nhất 6 ký tự. Quên mật khẩu là mất hồ sơ, không lấy lại được.';
+$('#lf').onsubmit=async e=>{e.preventDefault();const p=$('#pw').value;
+ if(!locked){if(p.length<6)return alert('Mật khẩu cần ít nhất 6 ký tự');if(p!==$('#pw2').value)return alert('Hai lần nhập không giống nhau')}
+ $('#lb').disabled=true;
+ try{if(locked){const o=await open_(locked,p);salt=o.s;key=o.k;data=o.d}
+  else{salt=crypto.getRandomValues(new Uint8Array(16));key=await derive(p,salt);data=plain;await save()}
+  localStorage.removeItem('bando_pin');$('#lf').reset();$('#lock').hidden=true;draw()}
+ catch(x){alert(locked?'Sai mật khẩu':'Không đặt được mật khẩu')}
+ $('#lb').disabled=false};
+$('#lockbtn').onclick=()=>location.reload();
+// Rời app quá 2 phút thì khóa lại
+let away=0;document.addEventListener('visibilitychange',()=>{if(document.hidden)away=Date.now();else if(away&&key&&Date.now()-away>120000)location.reload()});
 </script></body></html>
